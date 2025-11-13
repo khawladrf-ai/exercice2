@@ -1,0 +1,101 @@
+// CORRECTION: Graphique comparatif avec des températures réalistes
+function updateComparisonGraph() {
+    const variable = document.getElementById('variable-selector').value;
+    const year = parseInt(document.getElementById('year-selector').value);
+    const month = parseInt(document.getElementById('month-selector').value);
+    const day = parseInt(document.getElementById('day-selector').value);
+    const hour = parseInt(document.getElementById('hour-selector').value);
+    
+    const regionsList = Object.keys(regions_maroc);
+    
+    // Effet saisonnier plus réaliste (été: juin-août plus chaud)
+    let seasonalEffect = 0;
+    if (month >= 6 && month <= 8) { // Été
+        seasonalEffect = 8;
+    } else if (month >= 3 && month <= 5) { // Printemps
+        seasonalEffect = 4;
+    } else if (month >= 9 && month <= 11) { // Automne
+        seasonalEffect = 2;
+    } else { // Hiver
+        seasonalEffect = -2;
+    }
+    
+    // Effet de l'heure sur la température (plus chaud à midi/après-midi)
+    const hourEffect = Math.sin((hour / 24) * Math.PI) * 6;
+    
+    // Températures basées sur la latitude, l'altitude et la proximité maritime
+    const temperatures = regionsList.map(region => {
+        const regionData = regions_maroc[region];
+        const baseTemp = 25 - (regionData.lat - 25) * 0.6; // Base par latitude
+        
+        // Ajustements spécifiques aux régions
+        let regionalAdjustment = 0;
+        
+        // Régions côtières (plus tempérées)
+        if (['Tanger-Tétouan-Al Hoceïma', 'Casablanca-Settat', 'Rabat-Salé-Kénitra'].includes(region)) {
+            regionalAdjustment = -3; // Plus frais près de la mer
+        }
+        // Régions désertiques (plus chaudes)
+        else if (['Drâa-Tafilalet', 'Laâyoune-Sakia El Hamra', 'Dakhla-Oued Ed-Dahab', 'Guelmim-Oued Noun'].includes(region)) {
+            regionalAdjustment = 5; // Plus chaud dans le désert
+        }
+        // Régions montagneuses (plus froides)
+        else if (['Fès-Meknès', 'Béni Mellal-Khénifra'].includes(region)) {
+            regionalAdjustment = -2; // Plus froid en altitude
+        }
+        
+        // Variation aléatoire réduite
+        const randomVariation = (Math.random() * 2 - 1);
+        
+        let temp = baseTemp + seasonalEffect + hourEffect + regionalAdjustment + randomVariation;
+        
+        // Ajustement pour SST (température surface mer) - seulement pour régions côtières
+        if (variable === 'sst') {
+            // Pour les régions non-côtières, on montre des valeurs plus basses pour SST
+            if (!['Tanger-Tétouan-Al Hoceïma', 'Casablanca-Settat', 'Rabat-Salé-Kénitra', 
+                  'Souss-Massa', 'Laâyoune-Sakia El Hamra', 'Dakhla-Oued Ed-Dahab'].includes(region)) {
+                temp = 15 + randomVariation; // Valeur basse pour régions sans accès direct à la mer
+            } else {
+                temp = 18 + seasonalEffect * 0.5 + randomVariation; // SST généralement plus stable
+            }
+        }
+        
+        return Math.max(-5, Math.min(45, temp)); // Limiter entre -5°C et 45°C
+    });
+    
+    const trace = {
+        x: regionsList,
+        y: temperatures,
+        type: 'bar',
+        marker: { 
+            color: temperatures.map(temp => 
+                temp < 10 ? 'blue' : 
+                temp < 20 ? 'lightblue' :
+                temp < 25 ? 'green' : 
+                temp < 30 ? 'orange' : 
+                temp < 35 ? 'darkorange' : 'red'
+            )
+        },
+        text: temperatures.map(temp => temp.toFixed(1) + '°C'),
+        textposition: 'auto',
+        hovertemplate: '<b>%{x}</b><br>Température: %{y:.1f}°C<extra></extra>'
+    };
+    
+    const layout = {
+        title: '🌡️ Comparaison des régions - ' + (variable === 'd2m' ? "Température à 2m" : "Température Surface Mer") + 
+               ' - ' + year + '-' + month.toString().padStart(2, '0') + '-' + day.toString().padStart(2, '0') + ' ' + hour.toString().padStart(2, '0') + ':00',
+        xaxis: { 
+            title: "Régions", 
+            tickangle: -45,
+            tickfont: { size: 10 }
+        },
+        yaxis: { 
+            title: variable === 'd2m' ? "Température (°C)" : "SST (°C)",
+            range: variable === 'd2m' ? [-5, 40] : [10, 30] // Plages réalistes
+        },
+        height: 400,
+        margin: { b: 100 } // Marge plus grande pour les labels
+    };
+    
+    Plotly.newPlot('comparison-graph', [trace], layout);
+}
